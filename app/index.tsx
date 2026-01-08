@@ -35,7 +35,6 @@ export default function App() {
       <div style={styles.page}>
         <nav style={styles.nav}>
           <div style={styles.logo}><Database size={24} /> DB_DECODER</div>
-          <button onClick={() => setView('login')} style={styles.navButton}>Login</button>
         </nav>
         
         <div style={styles.heroSection}>
@@ -119,7 +118,7 @@ const styles: Record<string, React.CSSProperties> = {
     border: '1px solid #334155', borderRadius: '8px', color: '#f1f5f9' 
   },
   button: { 
-    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', 
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', 
     padding: '14px 24px', backgroundColor: '#14b8a6', color: '#0f172a', 
     border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' 
   },
