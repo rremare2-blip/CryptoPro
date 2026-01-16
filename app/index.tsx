@@ -1,130 +1,155 @@
 import { createClient } from '@supabase/supabase-js';
-import { ArrowRight, ChevronLeft, Database, Loader, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Text as RNText, View as RNView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
 
-// Credentials
+// --- PLATFORM DETECTION ---
+const isWeb = Platform.OS === 'web';
+
+// --- DYNAMIC IMPORTS & CONFIG ---
 const supabaseUrl = 'https://nechgjdusqhnqoxqjkkh.supabase.co'; 
 const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5lY2hnamR1c3FobnFveHFqa2toIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc1OTUyOTEsImV4cCI6MjA4MzE3MTI5MX0.9-mwiFgeBpNVOHk5xnErVNm-ZzIEFL-vWPUa6-c7Xd4';
-const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-export default function App() {
-  // 'landing' is the welcome page, 'login' is the login card
+// Initialize Supabase based on platform requirements
+const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    // Only require AsyncStorage on Mobile
+    storage: isWeb ? undefined : require('@react-native-async-storage/async-storage').default,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+  },
+});
+
+// Load icons conditionally to avoid "SVG Native" errors on Web
+const Icons = isWeb ? require('lucide-react') : require('lucide-react-native');
+
+export default function HybridLogin() {
   const [view, setView] = useState<'landing' | 'login'>('landing');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = async () => {
-    if (!supabase) return setError('Supabase not configured.');
-    setLoading(true);
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      alert('Logged in successfully!');
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+ const handleLogin = async () => {
+  setLoading(true);
+  setError('');
 
-  // --- WELCOME PAGE VIEW ---
-  if (view === 'landing') {
+  try {
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ 
+      email, 
+      password 
+    });
+    
+    if (authError) throw authError;
+    if (!authData.user) throw new Error('No user found');
+
+    const { data: profileData, error: profileError } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', authData.user.id)
+      .single();
+
+    if (profileError) {
+      console.error('Error fetching profile:', profileError);
+      router.replace('/user');
+      return;
+    }
+
+    const targetRoute = profileData?.role === 'admin' ? '/admin' : '/user';
+    router.replace(targetRoute);
+
+  } catch (err: any) {
+    setError(err.message || 'Login failed');
+  } finally {
+    setLoading(false);
+  }
+};
+  // RENDER WEB VIEW
+  if (isWeb) {
+    const { ShieldCheck } = Icons;
     return (
-      <div style={styles.page}>
-        <nav style={styles.nav}>
-          <div style={styles.logo}><Database size={24} /> DB_DECODER</div>
-        </nav>
-        
-        <div style={styles.heroSection}>
-          <h1 style={styles.heroTitle}>
-            Secure Database <span style={{ color: '#14b8a6' }}>Management.</span>
-          </h1>
-          <p style={styles.heroSubtitle}>
-            Decentralized decryption tools for modern developers.
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
-            {/* UPDATED BUTTON TO OPEN LOGIN */}
-            <button 
-              style={styles.button}
-              onClick={() => setView('login')}
-            >
-              Get Started <ArrowRight size={18} />
-            </button>
-          </div>
+      <div style={webStyles.page}>
+        <div style={webStyles.card}>
+           <div style={webStyles.header}>
+             <ShieldCheck color="#14b8a6" size={48} />
+             <h2 style={webStyles.title}>System Login</h2>
+           </div>
+           <input 
+             style={webStyles.input} 
+             placeholder="Email" 
+             onChange={(e) => setEmail(e.target.value)} 
+           />
+           <input 
+             style={webStyles.input} 
+             type="password" 
+             placeholder="Password" 
+             onChange={(e) => setPassword(e.target.value)} 
+           />
+           {error ? <p style={webStyles.error}>{error}</p> : null}
+           <button style={webStyles.button} onClick={handleLogin} disabled={loading}>
+             {loading ? 'Processing...' : 'Login'}
+           </button>
         </div>
       </div>
     );
   }
 
-  // --- LOGIN PAGE VIEW ---
+  // --- RENDER NATIVE VIEW ---
+  const { ShieldCheck, LogIn } = Icons;
   return (
-    <div style={styles.page}>
-      <div style={styles.loginCard}>
-        <button onClick={() => setView('landing')} style={styles.backButton}>
-          <ChevronLeft size={16}/> Back
-        </button>
-        <div style={styles.header}>
-          <ShieldCheck size={48} color="#14b8a6" />
-          <h2 style={styles.h2}>System Login</h2>
-        </div>
-        <div style={styles.form}>
-          <div style={styles.inputContainer}>
-            <User size={18} style={styles.icon} />
-            <input 
-              type="email" placeholder="Email" style={styles.input} 
-              value={email} onChange={(e) => setEmail(e.target.value)} 
-            />
-          </div>
-          <div style={styles.inputContainer}>
-            <Lock size={18} style={styles.icon} />
-            <input 
-              type="password" placeholder="Password" style={styles.input} 
-              value={password} onChange={(e) => setPassword(e.target.value)} 
-            />
-          </div>
-          {error && <div style={styles.error}>{error}</div>}
-          <button onClick={handleLogin} style={styles.button} disabled={loading}>
-            {loading ? <Loader className="animate-spin" size={18} /> : <><LogIn size={18} /> Login</>}
-          </button>
-        </div>
-      </div>
-    </div>
+    <RNView style={nativeStyles.page}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={nativeStyles.container}>
+        <RNView style={nativeStyles.card}>
+          <ShieldCheck color="#14b8a6" size={48} />
+          <RNText style={nativeStyles.title}>System Login</RNText>
+          
+          <TextInput 
+            style={nativeStyles.input} 
+            placeholder="Email" 
+            placeholderTextColor="#64748b"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+          />
+          <TextInput 
+            style={nativeStyles.input} 
+            placeholder="Password" 
+            placeholderTextColor="#64748b"
+            secureTextEntry 
+            value={password}
+            onChangeText={setPassword}
+          />
+
+          {error ? <RNText style={nativeStyles.error}>{error}</RNText> : null}
+
+          <TouchableOpacity style={nativeStyles.button} onPress={handleLogin} disabled={loading}>
+            {loading ? <ActivityIndicator color="#0f172a" /> : <RNText style={nativeStyles.buttonText}>Login</RNText>}
+          </TouchableOpacity>
+        </RNView>
+      </KeyboardAvoidingView>
+    </RNView>
   );
 }
 
-const styles: Record<string, React.CSSProperties> = {
-  page: { 
-    minHeight: '100vh', backgroundColor: '#0f172a', display: 'flex', 
-    alignItems: 'center', justifyContent: 'center', fontFamily: 'sans-serif' 
-  },
-  nav: { 
-    position: 'absolute', top: 0, width: '100%', padding: '20px 40px', 
-    display: 'flex', justifyContent: 'space-between', boxSizing: 'border-box' 
-  },
-  logo: { color: '#14b8a6', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '8px' },
-  heroSection: { textAlign: 'center', maxWidth: '800px' },
-  heroTitle: { color: '#f1f5f9', fontSize: '3.5rem', marginBottom: '1rem' },
-  heroSubtitle: { color: '#94a3b8', fontSize: '1.2rem', marginBottom: '2.5rem' },
-  loginCard: { 
-    backgroundColor: '#1e293b', padding: '40px', borderRadius: '16px', 
-    width: '100%', maxWidth: '400px', border: '1px solid #334155' 
-  },
-  inputContainer: { position: 'relative', display: 'flex', alignItems: 'center', marginBottom: '15px' },
-  icon: { position: 'absolute', left: '12px', color: '#64748b' },
-  input: { 
-    width: '100%', padding: '12px 12px 12px 40px', backgroundColor: '#0f172a', 
-    border: '1px solid #334155', borderRadius: '8px', color: '#f1f5f9' 
-  },
-  button: { 
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', 
-    padding: '14px 24px', backgroundColor: '#14b8a6', color: '#0f172a', 
-    border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' 
-  },
-  navButton: { background: 'none', border: '1px solid #14b8a6', color: '#14b8a6', padding: '8px 20px', borderRadius: '8px', cursor: 'pointer' },
-  backButton: { background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', display: 'flex', alignItems: 'center', marginBottom: '10px' },
-  header: { textAlign: 'center', marginBottom: '30px', color: '#f1f5f9' },
-  h2: { margin: '10px 0' },
-  error: { color: '#f87171', marginBottom: '10px', fontSize: '14px' }
+// --- STYLING ---
+const webStyles: Record<string, React.CSSProperties> = {
+  page: { minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a' },
+  card: { padding: '40px', background: '#1e293b', borderRadius: '12px', width: '350px', border: '1px solid #334155' },
+  header: { textAlign: 'center', marginBottom: '20px' },
+  title: { color: '#f1f5f9', marginBottom: '20px' },
+  input: { width: '100%', padding: '12px', marginBottom: '15px', background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', color: '#fff', boxSizing: 'border-box' },
+  button: { width: '100%', padding: '12px', background: '#14b8a6', color: '#0f172a', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' },
+  error: { color: '#f87171', fontSize: '14px' }
 };
+
+const nativeStyles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#0f172a' },
+  container: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
+  card: { width: '100%', padding: 30, backgroundColor: '#1e293b', borderRadius: 16, alignItems: 'center', borderWidth: 1, borderColor: '#334155' },
+  title: { color: '#f1f5f9', fontSize: 24, fontWeight: 'bold', marginVertical: 20 },
+  input: { width: '100%', height: 50, backgroundColor: '#0f172a', borderRadius: 8, paddingHorizontal: 15, color: '#fff', marginBottom: 15, borderWidth: 1, borderColor: '#334155' },
+  button: { width: '100%', height: 50, backgroundColor: '#14b8a6', borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  buttonText: { color: '#0f172a', fontWeight: 'bold', fontSize: 16 },
+  error: { color: '#f87171', marginBottom: 10 }
+});

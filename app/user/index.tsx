@@ -1,5 +1,12 @@
+import { createClient } from '@supabase/supabase-js';
+import { router } from 'expo-router';
+import { ArrowBigRightDashIcon, Upload } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Platform, ScrollView as RNScrollView, TextStyle, ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView as RNScrollView, TextStyle, ViewStyle } from 'react-native';
+
+const supabaseUrl = 'https://nechgjdusqhnqoxqjkkh.supabase.co'; 
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5lY2hnamR1c3FobnFveHFqa2toIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc1OTUyOTEsImV4cCI6MjA4MzE3MTI5MX0.9-mwiFgeBpNVOHk5xnErVNm-ZzIEFL-vWPUa6-c7Xd4';
+const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
 const isWeb = Platform.OS === 'web';
 const isNative = !isWeb;
@@ -105,6 +112,7 @@ export default function DatabaseDecoder() {
     } finally {
       setIsLoading(false);
     }
+    logDBActivity('DB_LOADED', `File: ${name}`);
   };
 
   const fetchRowsNative = async (tableName: string, currentPage: number) => {
@@ -176,6 +184,7 @@ export default function DatabaseDecoder() {
     } finally {
       setIsLoading(false);
     }
+    logDBActivity('DB_LOADED', `File: ${file.name}`);
   };
 
   const handleTableSelect = (tableName: string) => {
@@ -195,6 +204,7 @@ export default function DatabaseDecoder() {
         });
         setTableData(rows);
       }
+      logDBActivity('TABLE_VIEWED', `Table: ${tableName}`);
     }
   };
 
@@ -207,12 +217,28 @@ export default function DatabaseDecoder() {
   const applyExemptions = () => {
     setExemptColumns(tempExemptColumns);
     setShowExemptModal(false);
+    logDBActivity('EXEMPTIONS_MODIFIED', `Columns skipped: ${tempExemptColumns.join(', ')}`);
   };
 
   const openExemptModal = () => {
     setTempExemptColumns(exemptColumns);
     setShowExemptModal(true);
   };
+  
+const logDBActivity = async (action: string, details: string) => {
+  if (!supabase) return;
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  await supabase.from('activity_logs').insert({
+    user_id: user.id,
+    email: user.email,
+    action: action,
+    details: details,
+    created_at: new Date().toISOString()
+  });
+};
 
   // RENDER NATIVE
   if (isNative && RN && LucideNative) {
@@ -224,10 +250,13 @@ export default function DatabaseDecoder() {
         <View style={styles.header}>
           <Database color="#14b8a6" size={30} />
           <Text style={styles.title}>DB Decryptor</Text>
+           <TouchableOpacity onPress={() => router.push('/logout')}>
+          <ArrowBigRightDashIcon color="#b81f14" size={30} />
+          </TouchableOpacity>
         </View>
 
         <TouchableOpacity style={styles.uploadButton} onPress={handlePickDocument} disabled={isLoading}>
-          <Save color="#64748b" size={25} style={{ marginBottom: 8 }} />
+          <Upload color="#64748b" size={40} style={{ marginBottom: 8 }} />
           <Text style={styles.uploadText}>{fileName || 'Tap to Load Database File'}</Text>
         </TouchableOpacity>
 
@@ -354,31 +383,40 @@ export default function DatabaseDecoder() {
           <header style={webStyles.header}>
             <Database color="#14b8a6" size={32} />
             <h1 style={webStyles.h1}>DB Decryptor</h1>
-          </header>
-
-          <div 
-            style={isDragging ? {...webStyles.uploadBox, ...webStyles.uploadBoxDragging} : webStyles.uploadBox}
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => { e.preventDefault(); setIsDragging(false); const file = e.dataTransfer.files?.[0]; if (file) processFileWeb(file); }}
-          >
-            <input id="db-upload" type="file" style={{display: 'none'}} onChange={(e) => { const file = e.target.files?.[0]; if (file) processFileWeb(file); }} />
-            <label htmlFor="db-upload" style={webStyles.uploadLabel}>
-              <Upload style={{margin: '0 auto 8px'}} color="#64748b" />
-              <p style={webStyles.uploadText}>Drag file or <strong>Browse</strong></p>
-              {fileName && <div style={webStyles.fileName}>{fileName}</div>}
-            </label>
-          </div>
-
-          {tables.length > 0 && (
-            <div style={webStyles.controlsRow}>
-              <div style={webStyles.selectorRow}>
-                <Table size={18} color="#64748b" />
-                <select value={selectedTable} onChange={(e) => handleTableSelect(e.target.value)} style={webStyles.select}>
-                  <option value="">Select Table...</option>
-                  {tables.map(t => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
+            {/* Wrap the icon in a Pressable to make it clickable */}
+            <Pressable 
+            onPress={() => router.push('/logout')} 
+            style={({ hovered }) => [
+              styles.signOutButton, 
+              hovered && isWeb && { opacity: 0.7 } // Only apply hover effect on web
+              ]}
+              >
+                <ArrowBigRightDashIcon color="#b81f14" size={30} />
+                </Pressable>
+                </header>
+                <div 
+                style={isDragging ? {...webStyles.uploadBox, ...webStyles.uploadBoxDragging} : webStyles.uploadBox}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => { e.preventDefault(); setIsDragging(false); const file = e.dataTransfer.files?.[0]; if (file) processFileWeb(file); }}
+                >
+                  <input id="db-upload" type="file" style={{display: 'none'}} onChange={(e) => { const file = e.target.files?.[0]; if (file) processFileWeb(file); }} />
+                  <label htmlFor="db-upload" style={webStyles.uploadLabel}>
+                    <Upload style={{margin: '0 auto 8px'}} color="#64748b" size={40} />
+                    <p style={webStyles.uploadText}>Drag file or <strong>Browse</strong></p>
+                    {fileName && <div style={webStyles.fileName}>{fileName}</div>}
+                    </label>
+                    </div>
+                    
+                    {tables.length > 0 && (
+                      <div style={webStyles.controlsRow}>
+                        <div style={webStyles.selectorRow}>
+                          <Table size={18} color="#64748b" />
+                          <select value={selectedTable} onChange={(e) => handleTableSelect(e.target.value)} style={webStyles.select}>
+                            <option value="">Select Table...</option>
+                            {tables.map(t => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                            </div>
 
               {columns.length > 0 && (
                 <button onClick={openExemptModal} style={webStyles.settingsBtn}>
@@ -451,6 +489,7 @@ export default function DatabaseDecoder() {
           )}
         </div>
       </div>
+      
     );
   }
 
@@ -459,10 +498,10 @@ export default function DatabaseDecoder() {
 
 const styles = RN ? RN.StyleSheet.create({
   container: { flex: 1, backgroundColor: '#0f172a', padding: 10 } as ViewStyle,
-  header: { flexDirection: 'row', alignItems: 'center', marginTop: 40, marginBottom: 20 } as ViewStyle,
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 40, marginBottom: 20 } as ViewStyle,
   title: { fontSize: 22, fontWeight: 'bold', color: '#f1f5f9', marginLeft: 12 } as TextStyle,
   uploadButton: { padding: 24, borderRadius: 12, borderWidth: 1, borderColor: '#334155', borderStyle: 'dashed', backgroundColor: '#1e293b', alignItems: 'center', marginBottom: 20 } as ViewStyle,
-  uploadText: { color: '#4ade80', fontWeight: '600' } as TextStyle,
+  uploadText: { color: '#94a3b8', fontWeight: '600' } as TextStyle,
   controlsRow: { flexDirection: 'row', gap: 12, marginBottom: 16 } as ViewStyle,
   dropdown: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', borderWidth: 1, borderColor: '#334155', borderRadius: 8, padding: 12 } as ViewStyle,
   dropdownText: { flex: 1, color: '#f1f5f9', marginLeft: 10, fontWeight: '600' } as TextStyle,
@@ -505,7 +544,7 @@ const styles = RN ? RN.StyleSheet.create({
 const webStyles: Record<string, React.CSSProperties> = {
   page: { minHeight: '100vh', backgroundColor: '#0f172a', color: '#e2e8f0', fontFamily: 'sans-serif', padding: '24px' },
   container: { maxWidth: '1200px', margin: '0 auto' },
-  header: { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px' },
+  header: { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px', justifyContent: 'space-between'  },
   h1: { fontSize: '24px', margin: 0 },
   uploadBox: { border: '2px dashed #334155', borderRadius: '12px', padding: '20px', textAlign: 'center', cursor: 'pointer', transition: '0.2s' },
   uploadBoxDragging: { borderColor: '#14b8a6', backgroundColor: 'rgba(20, 184, 166, 0.05)' },
