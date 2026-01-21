@@ -1,27 +1,11 @@
-import { createClient } from '@supabase/supabase-js';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Text as RNText, View as RNView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Text as RNText, View as RNView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import { supabase } from '../lib/supabase';
 
-// --- PLATFORM DETECTION ---
 const isWeb = Platform.OS === 'web';
+const isNative = !isWeb;
 
-// --- DYNAMIC IMPORTS & CONFIG ---
-const supabaseUrl = 'https://nechgjdusqhnqoxqjkkh.supabase.co'; 
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5lY2hnamR1c3FobnFveHFqa2toIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc1OTUyOTEsImV4cCI6MjA4MzE3MTI5MX0.9-mwiFgeBpNVOHk5xnErVNm-ZzIEFL-vWPUa6-c7Xd4';
-
-// Initialize Supabase based on platform requirements
-const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    // Only require AsyncStorage on Mobile
-    storage: isWeb ? undefined : require('@react-native-async-storage/async-storage').default,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
-
-// Load icons conditionally to avoid "SVG Native" errors on Web
 const Icons = isWeb ? require('lucide-react') : require('lucide-react-native');
 
 export default function HybridLogin() {
@@ -31,43 +15,75 @@ export default function HybridLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
- const handleLogin = async () => {
+const handleLogin = async () => {
   setLoading(true);
   setError('');
 
-  try {
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ 
-      email, 
-      password 
-    });
-    
-    if (authError) throw authError;
-    if (!authData.user) throw new Error('No user found');
+  const sanitizedEmail = email.trim();
+  const rawPassword = password;
 
+  try {
+    // 1. Authenticate credentials
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+      email: sanitizedEmail,
+      password: rawPassword,
+    });
+
+    if (authError) throw authError;
+    if (!authData?.user) throw new Error('No user found');
+
+    // 2. Fetch profile details (Role and Status)
     const { data: profileData, error: profileError } = await supabase
       .from('profiles')
-      .select('role')
+      .select('role, status')
       .eq('id', authData.user.id)
       .single();
 
-    if (profileError) {
-      console.error('Error fetching profile:', profileError);
-      router.replace('/user');
-      return;
+    // 3. Handle missing profiles immediately
+    if (profileError || !profileData) {
+      console.error('[Profile Error]', profileError);
+      await supabase.auth.signOut(); // Clear mobile session
+      throw new Error('Verification failed. No profile found.');
     }
 
-    const targetRoute = profileData?.role === 'admin' ? '/admin' : '/user';
+    // 4. THE BOUNCER: Block inactive users
+    // We use .toLowerCase() and .trim() to prevent bypasses via accidental spaces or caps
+    const status = profileData.status?.toLowerCase().trim();
+
+    if (status !== 'active') {
+      console.warn('[Auth Blocked] Inactive user attempted login:', authData.user.email);
+      
+      // CRITICAL: Clear the session from mobile storage before showing the alert
+      await supabase.auth.signOut();
+      
+      const msg = "Your account has been deactivated by an admin. Please contact support.";
+      
+      if (Platform.OS === 'web') {
+        alert(msg);
+      } else {
+        // Ensure Alert is imported from 'react-native'
+        Alert.alert("Access Denied", msg, [{ text: "OK" }]);
+      }
+      return; // Stop execution - do not allow navigation
+    }
+
+    // 5. Success - Navigate based on role
+    const targetRoute = profileData.role === 'admin' ? '/admin' : '/user';
+    console.log(`[Auth Success] Role: ${profileData.role}, Route: ${targetRoute}`);
+    
     router.replace(targetRoute);
 
   } catch (err: any) {
+    console.error('[Login Catch Error]', err.message);
     setError(err.message || 'Login failed');
   } finally {
     setLoading(false);
   }
 };
+ 
   // RENDER WEB VIEW
   if (isWeb) {
-    const { ShieldCheck } = Icons;
+    const { ShieldCheck, Login } = Icons;
     return (
       <div style={webStyles.page}>
         <div style={webStyles.card}>
@@ -75,15 +91,18 @@ export default function HybridLogin() {
              <ShieldCheck color="#14b8a6" size={48} />
              <h2 style={webStyles.title}>System Login</h2>
            </div>
-           <input 
-             style={webStyles.input} 
-             placeholder="Email" 
-             onChange={(e) => setEmail(e.target.value)} 
-           />
+        <input 
+        style={webStyles.input} 
+        placeholder="Email" 
+        value={email}
+        onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))} 
+        />
+
            <input 
              style={webStyles.input} 
              type="password" 
              placeholder="Password" 
+             
              onChange={(e) => setPassword(e.target.value)} 
            />
            {error ? <p style={webStyles.error}>{error}</p> : null}
@@ -105,13 +124,15 @@ export default function HybridLogin() {
           <RNText style={nativeStyles.title}>System Login</RNText>
           
           <TextInput 
-            style={nativeStyles.input} 
-            placeholder="Email" 
-            placeholderTextColor="#64748b"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
+           style={nativeStyles.input} 
+           placeholder="Email" 
+           placeholderTextColor="#64748b"
+           value={email}
+           onChangeText={(text) => setEmail(text.replace(/\s/g, ''))}
+           autoCapitalize="none"
+           keyboardType="email-address"
           />
+
           <TextInput 
             style={nativeStyles.input} 
             placeholder="Password" 

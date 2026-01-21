@@ -1,15 +1,13 @@
-import { createClient } from '@supabase/supabase-js';
 import { router } from 'expo-router';
-import { ArrowBigRightDashIcon, Upload } from 'lucide-react-native';
-import React, { useState } from 'react';
+import { ArrowBigRightDashIcon, Moon, Sun, Upload } from 'lucide-react-native';
+import React, { createContext, useContext, useState } from 'react';
 import { Platform, Pressable, ScrollView as RNScrollView, TextStyle, ViewStyle } from 'react-native';
-
-const supabaseUrl = 'https://nechgjdusqhnqoxqjkkh.supabase.co'; 
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5lY2hnamR1c3FobnFveHFqa2toIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc1OTUyOTEsImV4cCI6MjA4MzE3MTI5MX0.9-mwiFgeBpNVOHk5xnErVNm-ZzIEFL-vWPUa6-c7Xd4';
-const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
+import { supabase } from '../../lib/supabase';
 
 const isWeb = Platform.OS === 'web';
 const isNative = !isWeb;
+
+const Icons = isWeb ? require('lucide-react') : require('lucide-react-native');
 
 type DocumentPickerType = typeof import('expo-document-picker');
 type FileSystemType = typeof import('expo-file-system/legacy');
@@ -35,6 +33,17 @@ if (isNative) {
   LucideWeb = require('lucide-react');
 }
 
+// Theme Context
+const ThemeContext = createContext<{
+  isDark: boolean;
+  toggleTheme: () => void;
+}>({
+  isDark: true,
+  toggleTheme: () => {},
+});
+
+const useTheme = () => useContext(ThemeContext);
+
 class Encryptor {
   private static readonly map: Record<string, string> = {
     'a': 'M', 'b': '2', 'c': 'G', 'd': '-', 'e': '8', 'f': 'K', 'g': '=', 'h': 'W',
@@ -58,12 +67,12 @@ class Encryptor {
   static smartDecrypt(value: string, columnName: string, exemptColumns: string[]): string {
     if (!value || value === 'null') return value;
     if (exemptColumns.includes(columnName)) return value;
-    const colLower = columnName.toLowerCase();
     return value.split('').map(ch => this.reverseMap[ch] || ch).join('');
   }
 }
 
-export default function DatabaseDecoder() {
+function DatabaseDecoder() {
+  const { isDark, toggleTheme } = useTheme();
   const [db, setDb] = useState<any>(null);
   const [fileName, setFileName] = useState('');
   const [tables, setTables] = useState<string[]>([]);
@@ -225,20 +234,34 @@ export default function DatabaseDecoder() {
     setShowExemptModal(true);
   };
   
-const logDBActivity = async (action: string, details: string) => {
-  if (!supabase) return;
+  const logDBActivity = async (action: string, details: string) => {
+    if (!supabase) return;
 
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const user = session?.user;
+      if (!user) return;
 
-  await supabase.from('activity_logs').insert({
-    user_id: user.id,
-    email: user.email,
-    action: action,
-    details: details,
-    created_at: new Date().toISOString()
-  });
-};
+      const deviceType = Platform.OS === 'web' ? 'desktop' : 'mobile';
+
+      const { error } = await supabase.from('activity_logs').insert({
+        user_id: user.id,
+        email: user.email,
+        action: action,
+        details: details,
+        device_type: deviceType,
+        created_at: new Date().toISOString()
+      });
+
+      if (error) throw error;
+      console.log(`Successfully logged ${action} from ${deviceType}`);
+    } catch (err) {
+      console.error('Logging failed:', err);
+    }
+  };
+
+  const styles = getStyles(isDark);
+  const webStyles = getWebStyles(isDark);
 
   // RENDER NATIVE
   if (isNative && RN && LucideNative) {
@@ -248,44 +271,48 @@ const logDBActivity = async (action: string, details: string) => {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <Database color="#14b8a6" size={30} />
+          <Database color={isDark ? "#14b8a6" : "#0d9488"} size={30} />
           <Text style={styles.title}>DB Decryptor</Text>
-           <TouchableOpacity onPress={() => router.push('/logout')}>
-          <ArrowBigRightDashIcon color="#b81f14" size={30} />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <TouchableOpacity onPress={toggleTheme}>
+              {isDark ? <Sun color="#face60" size={30} /> : <Moon color='#0f172a' size={26} />}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push('/logout')}>
+              <ArrowBigRightDashIcon color="#b81f14" size={30} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <TouchableOpacity style={styles.uploadButton} onPress={handlePickDocument} disabled={isLoading}>
-          <Upload color="#64748b" size={40} style={{ marginBottom: 8 }} />
+          <Upload color={isDark ? "#64748b" : "#475569"} size={40} style={{ marginBottom: 8 }} />
           <Text style={styles.uploadText}>{fileName || 'Tap to Load Database File'}</Text>
         </TouchableOpacity>
 
         {tables.length > 0 && (
           <View style={styles.controlsRow}>
             <TouchableOpacity style={styles.dropdown} onPress={() => setShowTablePicker(true)}>
-              <Table color="#64748b" size={18} />
+              <Table color={isDark ? "#64748b" : "#475569"} size={18} />
               <Text style={styles.dropdownText}>{selectedTable || 'Select Table...'}</Text>
-              <ChevronDown color="#64748b" size={16} />
+              <ChevronDown color={isDark ? "#64748b" : "#475569"} size={16} />
             </TouchableOpacity>
 
             {columns.length > 0 && (
               <TouchableOpacity style={styles.settingsBtn} onPress={openExemptModal}>
-                <Settings color="#64748b" size={18} />
+                <Settings color={isDark ? "#64748b" : "#475569"} size={18} />
                 <Text style={styles.settingsBtnText}>Exempt ({exemptColumns.length})</Text>
               </TouchableOpacity>
             )}
           </View>
         )}
 
-        {/* Table Picker Modal */}
         <Modal visible={showTablePicker} transparent animationType="slide">
           <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowTablePicker(false)}>
             <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Select Table</Text>
-                <TouchableOpacity onPress={() => setShowTablePicker(false)}><X color="#94a3b8" /></TouchableOpacity>
+                <TouchableOpacity onPress={() => setShowTablePicker(false)}><X color={isDark ? "#94a3b8" : "#64748b"} /></TouchableOpacity>
               </View>
-              <RNScrollView style={{ maxHeight: 400 }}>
+              <RNScrollView style={{ maxHeight: 300 }}>
                 {tables.map(table => (
                   <TouchableOpacity key={table} style={[styles.modalOption, selectedTable === table && styles.modalOptionSelected]} onPress={() => handleTableSelect(table)}>
                     <Text style={[styles.modalOptionText, selectedTable === table && styles.modalOptionTextSelected]}>{table}</Text>
@@ -296,13 +323,12 @@ const logDBActivity = async (action: string, details: string) => {
           </TouchableOpacity>
         </Modal>
 
-        {/* Exempt Columns Modal */}
         <Modal visible={showExemptModal} transparent animationType="slide">
           <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowExemptModal(false)}>
             <View style={styles.modalContentLarge}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Exempt Columns</Text>
-                <TouchableOpacity onPress={() => setShowExemptModal(false)}><X color="#94a3b8" size={24} /></TouchableOpacity>
+                <TouchableOpacity onPress={() => setShowExemptModal(false)}><X color={isDark ? "#94a3b8" : "#64748b"} size={24} /></TouchableOpacity>
               </View>
               
               <Text style={styles.modalHint}>Select columns to skip decryption</Text>
@@ -315,7 +341,7 @@ const logDBActivity = async (action: string, details: string) => {
                     onPress={() => toggleExemptColumn(col)}
                   >
                     <View style={[styles.checkbox, tempExemptColumns.includes(col) && styles.checkboxChecked]}>
-                      {tempExemptColumns.includes(col) && <Check color="#0f172a" size={16} />}
+                      {tempExemptColumns.includes(col) && <Check color={isDark ? "#0f172a" : "#ffffff"} size={16} />}
                     </View>
                     <Text style={styles.columnLabel}>{col}</Text>
                   </TouchableOpacity>
@@ -334,39 +360,54 @@ const logDBActivity = async (action: string, details: string) => {
           </TouchableOpacity>
         </Modal>
 
-        {tableData.length > 0 ? (
-          <View style={styles.tableWrapper}>
-            <RNScrollView horizontal>
-              <View>
-                <View style={styles.tableHeader}>
-                  {columns.map(col => (
-                    <View key={col} style={styles.headerCell}>
-                      <Text style={styles.headerLabel}>{col}</Text>
-                      {exemptColumns.includes(col) && (
-                        <View style={styles.exemptBadge}>
-                          <Text style={styles.exemptBadgeText}>SKIP</Text>
-                        </View>
-                      )}
-                    </View>
-                  ))}
-                </View>
-                <FlatList
-                  data={tableData}
-                  keyExtractor={(_, i) => i.toString()}
-                  onEndReached={() => isNative && hasMore && fetchRowsNative(selectedTable, page + 1)}
-                  renderItem={({ item: row }) => (
-                    <View style={styles.tableRow}>
-                      {columns.map(c => (
-                        <View key={c} style={styles.cell}>
-                          <Text style={styles.cellText}>{Encryptor.smartDecrypt(String(row[c]), c, exemptColumns)}</Text>
-                        </View>
-                      ))}
+ {tableData.length > 0 ? (
+  <View style={styles.tableWrapper}>
+    <RNScrollView horizontal showsHorizontalScrollIndicator={true}>
+      <View>
+        <FlatList
+          data={tableData}
+          keyExtractor={(_, i) => i.toString()}
+          // This keeps the header visible while scrolling down
+          stickyHeaderIndices={[0]} 
+          
+          // Move header logic here
+          ListHeaderComponent={() => (
+            <View style={styles.tableHeader}>
+              {columns.map(col => (
+                <View key={col} style={styles.headerCell}>
+                  <Text style={styles.headerLabel}>{col}</Text>
+                  {exemptColumns.includes(col) && (
+                    <View style={styles.exemptBadge}>
+                      <Text style={styles.exemptBadgeText}>SKIP</Text>
                     </View>
                   )}
-                />
-              </View>
-            </RNScrollView>
-          </View>
+                </View>
+              ))}
+            </View>
+          )}
+          
+          renderItem={({ item: row }) => (
+            <View style={styles.tableRow}>
+              {columns.map(c => (
+                <View key={c} style={styles.cell}>
+                  <Text style={styles.cellText}>
+                    {Encryptor.smartDecrypt(String(row[c]), c, exemptColumns)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          // Performance Optimization
+          initialNumToRender={15}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          onEndReached={() => isNative && hasMore && fetchRowsNative(selectedTable, page + 1)}
+          onEndReachedThreshold={0.5}
+        />
+      </View>
+    </RNScrollView>
+  </View>
         ) : (
           <View style={styles.emptyState}><Text style={styles.emptyText}>No data loaded.</Text></View>
         )}
@@ -381,42 +422,57 @@ const logDBActivity = async (action: string, details: string) => {
       <div style={webStyles.page}>
         <div style={webStyles.container}>
           <header style={webStyles.header}>
-            <Database color="#14b8a6" size={32} />
-            <h1 style={webStyles.h1}>DB Decryptor</h1>
-            {/* Wrap the icon in a Pressable to make it clickable */}
-            <Pressable 
-            onPress={() => router.push('/logout')} 
-            style={({ hovered }) => [
-              styles.signOutButton, 
-              hovered && isWeb && { opacity: 0.7 } // Only apply hover effect on web
-              ]}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <Database color={isDark ? "#14b8a6" : "#0d9488"} size={32} />
+              <h1 style={webStyles.h1}>DB Decryptor</h1>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <Pressable 
+                onPress={toggleTheme}
+                style={({ hovered }) => ({
+                  cursor: 'pointer',
+                  opacity: hovered ? 0.7 : 1,
+                  transition: 'opacity 0.2s'
+                })}
+              >
+               {isDark ? <Sun color="#face60" size={30} /> : <Moon color='#0f172a' size={26} />}
+              </Pressable>
+              <Pressable 
+                onPress={() => router.push('/logout')} 
+                style={({ hovered }) => ({
+                  cursor: 'pointer',
+                  opacity: hovered ? 0.7 : 1,
+                  transition: 'opacity 0.2s'
+                })}
               >
                 <ArrowBigRightDashIcon color="#b81f14" size={30} />
-                </Pressable>
-                </header>
-                <div 
-                style={isDragging ? {...webStyles.uploadBox, ...webStyles.uploadBoxDragging} : webStyles.uploadBox}
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => { e.preventDefault(); setIsDragging(false); const file = e.dataTransfer.files?.[0]; if (file) processFileWeb(file); }}
-                >
-                  <input id="db-upload" type="file" style={{display: 'none'}} onChange={(e) => { const file = e.target.files?.[0]; if (file) processFileWeb(file); }} />
-                  <label htmlFor="db-upload" style={webStyles.uploadLabel}>
-                    <Upload style={{margin: '0 auto 8px'}} color="#64748b" size={40} />
-                    <p style={webStyles.uploadText}>Drag file or <strong>Browse</strong></p>
-                    {fileName && <div style={webStyles.fileName}>{fileName}</div>}
-                    </label>
-                    </div>
-                    
-                    {tables.length > 0 && (
-                      <div style={webStyles.controlsRow}>
-                        <div style={webStyles.selectorRow}>
-                          <Table size={18} color="#64748b" />
-                          <select value={selectedTable} onChange={(e) => handleTableSelect(e.target.value)} style={webStyles.select}>
-                            <option value="">Select Table...</option>
-                            {tables.map(t => <option key={t} value={t}>{t}</option>)}
-                            </select>
-                            </div>
+              </Pressable>
+            </div>
+          </header>
+          
+          <div 
+            style={isDragging ? {...webStyles.uploadBox, ...webStyles.uploadBoxDragging} : webStyles.uploadBox}
+            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setIsDragging(false); const file = e.dataTransfer.files?.[0]; if (file) processFileWeb(file); }}
+          >
+            <input id="db-upload" type="file" style={{display: 'none'}} onChange={(e) => { const file = e.target.files?.[0]; if (file) processFileWeb(file); }} />
+            <label htmlFor="db-upload" style={webStyles.uploadLabel}>
+              <Upload style={{margin: '0 auto 8px'}} color={isDark ? "#64748b" : "#475569"} size={40} />
+              <p style={webStyles.uploadText}>Drag file or <strong>Browse</strong></p>
+              {fileName && <div style={webStyles.fileName}>{fileName}</div>}
+            </label>
+          </div>
+          
+          {tables.length > 0 && (
+            <div style={webStyles.controlsRow}>
+              <div style={webStyles.selectorRow}>
+                <Table size={18} color={isDark ? "#64748b" : "#475569"} />
+                <select value={selectedTable} onChange={(e) => handleTableSelect(e.target.value)} style={webStyles.select}>
+                  <option value="">Select Table...</option>
+                  {tables.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
 
               {columns.length > 0 && (
                 <button onClick={openExemptModal} style={webStyles.settingsBtn}>
@@ -453,7 +509,6 @@ const logDBActivity = async (action: string, details: string) => {
             </div>
           )}
 
-          {/* Exempt Modal Web */}
           {showExemptModal && (
             <div style={webStyles.modalOverlay} onClick={() => setShowExemptModal(false)}>
               <div style={webStyles.modalContent} onClick={(e) => e.stopPropagation()}>
@@ -489,95 +544,157 @@ const logDBActivity = async (action: string, details: string) => {
           )}
         </div>
       </div>
-      
     );
   }
 
   return null;
 }
 
-const styles = RN ? RN.StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f172a', padding: 10 } as ViewStyle,
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 40, marginBottom: 20 } as ViewStyle,
-  title: { fontSize: 22, fontWeight: 'bold', color: '#f1f5f9', marginLeft: 12 } as TextStyle,
-  uploadButton: { padding: 24, borderRadius: 12, borderWidth: 1, borderColor: '#334155', borderStyle: 'dashed', backgroundColor: '#1e293b', alignItems: 'center', marginBottom: 20 } as ViewStyle,
-  uploadText: { color: '#94a3b8', fontWeight: '600' } as TextStyle,
-  controlsRow: { flexDirection: 'row', gap: 12, marginBottom: 16 } as ViewStyle,
-  dropdown: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', borderWidth: 1, borderColor: '#334155', borderRadius: 8, padding: 12 } as ViewStyle,
-  dropdownText: { flex: 1, color: '#f1f5f9', marginLeft: 10, fontWeight: '600' } as TextStyle,
-  settingsBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1e293b', borderWidth: 1, borderColor: '#334155', borderRadius: 8, padding: 12, gap: 8 } as ViewStyle,
-  settingsBtnText: { color: '#94a3b8', fontSize: 13, fontWeight: '600' } as TextStyle,
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'flex-end' } as ViewStyle,
-  modalContent: { backgroundColor: '#1e293b', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 40 } as ViewStyle,
-  modalContentLarge: { backgroundColor: '#1e293b', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 20, maxHeight: '80%' } as ViewStyle,
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: '#334155' } as ViewStyle,
-  modalTitle: { color: '#f1f5f9', fontSize: 18, fontWeight: 'bold' } as TextStyle,
-  modalHint: { color: '#94a3b8', fontSize: 14, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 } as TextStyle,
-  columnScrollView: { maxHeight: 400, paddingHorizontal: 20 } as ViewStyle,
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: '#0f172a', borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: 'transparent' } as ViewStyle,
-  checkboxRowSelected: { borderColor: '#14b8a6', backgroundColor: 'rgba(20, 184, 166, 0.1)' } as ViewStyle,
-  checkbox: { width: 24, height: 24, borderRadius: 4, borderWidth: 2, borderColor: '#475569', marginRight: 12, justifyContent: 'center', alignItems: 'center' } as ViewStyle,
-  checkboxChecked: { backgroundColor: '#14b8a6', borderColor: '#14b8a6' } as ViewStyle,
-  columnLabel: { color: '#e2e8f0', fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', fontSize: 14, flex: 1 } as TextStyle,
-  modalFooter: { flexDirection: 'row', gap: 12, padding: 20, borderTopWidth: 1, borderTopColor: '#334155' } as ViewStyle,
-  cancelBtn: { flex: 1, padding: 14, backgroundColor: '#334155', borderRadius: 8, alignItems: 'center' } as ViewStyle,
-  cancelBtnText: { color: '#e2e8f0', fontWeight: '600', fontSize: 15 } as TextStyle,
-  applyBtn: { flex: 1, padding: 14, backgroundColor: '#14b8a6', borderRadius: 8, alignItems: 'center' } as ViewStyle,
-  applyBtnText: { color: '#0f172a', fontWeight: 'bold', fontSize: 15 } as TextStyle,
-  modalOption: { padding: 16, borderBottomWidth: 1, borderBottomColor: '#334155' } as ViewStyle,
-  modalOptionSelected: { backgroundColor: '#334155' } as ViewStyle,
-  modalOptionText: { color: '#94a3b8' } as TextStyle,
-  modalOptionTextSelected: { color: '#14b8a6', fontWeight: 'bold' } as TextStyle,
-  tableWrapper: { flex: 1, backgroundColor: '#1e293b', borderRadius: 12, overflow: 'hidden' } as ViewStyle,
-  tableHeader: { flexDirection: 'row', backgroundColor: '#0f172a' } as ViewStyle,
-  headerCell: { width: 150, padding: 12 } as ViewStyle,
-  headerLabel: { color: '#94a3b8', fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase' } as TextStyle,
-  exemptBadge: { marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: '#fbbf24', borderRadius: 4, alignSelf: 'flex-start' } as ViewStyle,
-  exemptBadgeText: { color: '#78350f', fontSize: 8, fontWeight: 'bold' } as TextStyle,
-  tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#334155' } as ViewStyle,
-  cell: { width: 150, padding: 12 } as ViewStyle,
-  cellText: { color: '#4ade80', fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' } as TextStyle,
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center' } as ViewStyle,
-  emptyText: { color: '#475569' } as TextStyle,
-}) : ({} as any);
-
-const webStyles: Record<string, React.CSSProperties> = {
-  page: { minHeight: '100vh', backgroundColor: '#0f172a', color: '#e2e8f0', fontFamily: 'sans-serif', padding: '24px' },
-  container: { maxWidth: '1200px', margin: '0 auto' },
-  header: { display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px', justifyContent: 'space-between'  },
-  h1: { fontSize: '24px', margin: 0 },
-  uploadBox: { border: '2px dashed #334155', borderRadius: '12px', padding: '20px', textAlign: 'center', cursor: 'pointer', transition: '0.2s' },
-  uploadBoxDragging: { borderColor: '#14b8a6', backgroundColor: 'rgba(20, 184, 166, 0.05)' },
-  uploadLabel: { cursor: 'pointer' },
-  uploadText: { color: '#94a3b8' },
-  fileName: { marginTop: '12px', color: '#4ade80', fontSize: '14px' },
-  controlsRow: { display: 'flex', gap: '16px', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap' },
-  selectorRow: { display: 'flex', alignItems: 'center', gap: '12px', background: '#1e293b', padding: '8px 16px', borderRadius: '8px', width: 'fit-content' },
-  select: { background: 'none', border: 'none', color: '#94a3b8', fontSize: '16px', outline: 'none', cursor: 'pointer' },
-  settingsBtn: { display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', color: '#94a3b8', cursor: 'pointer', fontSize: '14px', fontWeight: '500' },
-  tableWrapper: { border: '1px solid #334155', borderRadius: '12px', overflow: 'hidden', backgroundColor: 'rgba(30, 41, 59, 0.5)' },
-  tableScroll: { overflowX: 'auto', maxHeight: '600px' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: '13px' },
-  theadTr: { backgroundColor: '#0f172a', position: 'sticky', top: 0, zIndex: 10 },
-  th: { padding: '12px', color: '#94a3b8', fontWeight: 600, textTransform: 'uppercase', fontSize: '11px',textAlign: 'left',position: 'relative'},
-  exemptBadge: {marginLeft: '8px',padding: '2px 6px', background: '#fbbf24', color: '#78350f', fontSize: '9px', fontWeight: 'bold', borderRadius: '4px'},
-  tbodyTr: { borderTop: '1px solid #334155' },
-  td: { padding: '12px', fontFamily: 'monospace', color: '#4ade80', fontSize: '12px' },
+// Theme-aware styles
+const getStyles = (isDark: boolean) => {
+  if (!RN) return {} as any;
   
-  // Modal styles
-  modalOverlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
-  modalContent: { backgroundColor: '#1e293b', borderRadius: '12px', width: '90%', maxWidth: '500px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', border: '1px solid #334155' },
-  modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px', borderBottom: '1px solid #334155' },
-  modalTitle: { margin: 0, fontSize: '18px', color: '#f1f5f9', fontWeight: '600' },
-  closeBtn: { background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' },
-  modalBody: { padding: '20px', overflowY: 'auto', flex: 1 },
-  modalHint: { color: '#94a3b8', fontSize: '14px', marginBottom: '16px' },
-  columnList: { display: 'flex', flexDirection: 'column', gap: '8px' },
-  checkboxLabel: { display: 'flex', alignItems: 'center', padding: '12px', backgroundColor: '#0f172a', borderRadius: '6px', cursor: 'pointer', transition: '0.2s', border: '1px solid transparent' },
-  checkbox: { marginRight: '12px', cursor: 'pointer', width: '18px', height: '18px', accentColor: '#14b8a6' },
-  columnName: { color: '#e2e8f0', flex: 1, fontFamily: 'monospace', fontSize: '14px' },
-  checkIcon: { marginLeft: 'auto' },
-  modalFooter: { display: 'flex', gap: '12px', padding: '20px', borderTop: '1px solid #334155', justifyContent: 'flex-end' },
-  cancelBtn: { padding: '10px 20px', background: '#334155', border: 'none',borderRadius: '6px',color: '#e2e8f0', cursor: 'pointer', fontSize: '14px', fontWeight: '500' },
-  applyBtn: { padding: '10px 20px', background: '#14b8a6', border: 'none', borderRadius: '6px', color: '#0f172a', cursor: 'pointer', fontSize: '14px', fontWeight: '600' }
+  const colors = isDark ? {
+    bg: '#0f172a',
+    bgSecondary: '#1e293b',
+    border: '#334155',
+    text: '#f1f5f9',
+    textSecondary: '#94a3b8',
+    textTertiary: '#64748b',
+    accent: '#14b8a6',
+    cellText: '#4ade80',
+    modalBg: '#1e293b',
+  } : {
+    bg: '#f8fafc',
+    bgSecondary: '#ffffff',
+    border: '#e2e8f0',
+    text: '#0f172a',
+    textSecondary: '#475569',
+    textTertiary: '#64748b',
+    accent: '#0d9488',
+    cellText: '#059669',
+    modalBg: '#ffffff',
+  };
+
+  return RN.StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.bg, padding: 10 } as ViewStyle,
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 40, marginBottom: 20 } as ViewStyle,
+    title: { fontSize: 22, fontWeight: 'bold', color: colors.text, marginLeft: 12, flex: 1 } as TextStyle,
+    uploadButton: { padding: 24, borderRadius: 12, borderWidth: 1, borderColor: colors.border, borderStyle: 'dashed', backgroundColor: colors.bgSecondary, alignItems: 'center', marginBottom: 20 } as ViewStyle,
+    uploadText: { color: colors.textSecondary, fontWeight: '600' } as TextStyle,
+    controlsRow: { flexDirection: 'row', gap: 12, marginBottom: 16 } as ViewStyle,
+    dropdown: { flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgSecondary, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 12 } as ViewStyle,
+    dropdownText: { flex: 1, color: colors.text, marginLeft: 10, fontWeight: '600' } as TextStyle,
+    settingsBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgSecondary, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 12, gap: 8 } as ViewStyle,
+    settingsBtnText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' } as TextStyle,
+    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'flex-end' } as ViewStyle,
+    modalContent: { backgroundColor: colors.modalBg, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 40 } as ViewStyle,
+    modalContentLarge: { backgroundColor: colors.modalBg, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 20, maxHeight: '80%' } as ViewStyle,
+    modalHeader: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border } as ViewStyle,
+    modalTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold' } as TextStyle,
+    modalHint: { color: colors.textSecondary, fontSize: 14, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 } as TextStyle,
+    columnScrollView: { maxHeight: 300, paddingHorizontal: 20 } as ViewStyle,
+    checkboxRow: { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: isDark ? '#0f172a' : '#f1f5f9', borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: 'transparent' } as ViewStyle,
+    checkboxRowSelected: { borderColor: colors.accent, backgroundColor: isDark ? 'rgba(20, 184, 166, 0.1)' : 'rgba(13, 148, 136, 0.1)' } as ViewStyle,
+    checkbox: { width: 24, height: 24, borderRadius: 4, borderWidth: 2, borderColor: colors.textTertiary, marginRight: 12, justifyContent: 'center', alignItems: 'center' } as ViewStyle,
+    checkboxChecked: { backgroundColor: colors.accent, borderColor: colors.accent } as ViewStyle,
+    columnLabel: { color: colors.text, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', fontSize: 14, flex: 1 } as TextStyle,
+    modalFooter: { flexDirection: 'row', gap: 12, padding: 20, borderTopWidth: 1, borderTopColor: colors.border } as ViewStyle,
+    cancelBtn: { flex: 1, padding: 14, backgroundColor: isDark ? '#334155' : '#e2e8f0', borderRadius: 8, alignItems: 'center' } as ViewStyle,
+    cancelBtnText: { color: colors.text, fontWeight: '600', fontSize: 15 } as TextStyle,
+    applyBtn: { flex: 1, padding: 14, backgroundColor: colors.accent, borderRadius: 8, alignItems: 'center' } as ViewStyle,
+    applyBtnText: { color: isDark ? '#0f172a' : '#ffffff', fontWeight: 'bold', fontSize: 15 } as TextStyle,
+    modalOption: { padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border } as ViewStyle,
+    modalOptionSelected: { backgroundColor: isDark ? '#334155' : '#e2e8f0' } as ViewStyle,
+    modalOptionText: { color: colors.textSecondary } as TextStyle,
+    modalOptionTextSelected: { color: colors.accent, fontWeight: 'bold' } as TextStyle,
+    tableWrapper: { height: '50%', backgroundColor: colors.bgSecondary, borderRadius: 12, overflow: 'hidden' } as ViewStyle,
+    tableHeader: { flexDirection: 'row', backgroundColor: isDark ? '#0f172a' : '#f1f5f9' } as ViewStyle,
+    headerCell: { width: 150, padding: 12 } as ViewStyle,
+    headerLabel: { color: colors.textSecondary, fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase' } as TextStyle,
+    exemptBadge: { marginTop: 4, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: '#fbbf24', borderRadius: 4, alignSelf: 'flex-start' } as ViewStyle,
+    exemptBadgeText: { color: '#78350f', fontSize: 8, fontWeight: 'bold' } as TextStyle,
+    tableRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: colors.border } as ViewStyle,
+    cell: { width: 150, padding: 12 } as ViewStyle,
+    cellText: { color: colors.cellText, fontSize: 12, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' } as TextStyle,
+    emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center' } as ViewStyle,
+    emptyText: { color: colors.textTertiary } as TextStyle,
+  });
 };
+
+const getWebStyles = (isDark: boolean): Record<string, React.CSSProperties> => {
+  const colors = isDark ? {
+    bg: '#0f172a',
+    bgSecondary: '#1e293b',
+    bgTertiary: '#0f172a',
+    border: '#334155',
+    text: '#e2e8f0',
+    textSecondary: '#94a3b8',
+    textTertiary: '#64748b',
+    accent: '#14b8a6',
+    cellText: '#4ade80',
+    uploadHover: 'rgba(20, 184, 166, 0.05)',
+  } : {
+    bg: '#f8fafc',
+    bgSecondary: '#ffffff',
+    bgTertiary: '#f1f5f9',
+    border: '#e2e8f0',
+    text: '#0f172a',
+    textSecondary: '#475569',
+    textTertiary: '#64748b',
+    accent: '#0d9488',
+    cellText: '#059669',
+    uploadHover: 'rgba(13, 148, 136, 0.05)',
+  };
+
+  return {
+    page: { minHeight: '100vh', backgroundColor: colors.bg, color: colors.text, fontFamily: 'sans-serif', padding: '24px' },
+    container: { maxWidth: '1200px', margin: '0 auto' },
+    header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '32px' },
+    h1: { fontSize: '24px', margin: 0, color: colors.text },
+    uploadBox: { border: `2px dashed ${colors.border}`, borderRadius: '12px', padding: '20px', textAlign: 'center', cursor: 'pointer', transition: '0.2s', backgroundColor: colors.bgSecondary },
+    uploadBoxDragging: { borderColor: colors.accent, backgroundColor: colors.uploadHover },
+    uploadLabel: { cursor: 'pointer' },
+    uploadText: { color: colors.textSecondary },
+    fileName: { marginTop: '12px', color: colors.cellText, fontSize: '14px' },
+    controlsRow: { display: 'flex', gap: '16px', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap' },
+    selectorRow: { display: 'flex', alignItems: 'center', gap: '12px', background: colors.bgSecondary, padding: '8px 16px', borderRadius: '8px', border: `1px solid ${colors.border}` },
+    select: { background: 'none', border: 'none', color: colors.textTertiary, fontSize: '16px', outline: 'none', cursor: 'pointer' },
+    settingsBtn: { display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px', background: colors.bgSecondary, border: `1px solid ${colors.border}`, borderRadius: '8px', color: colors.textSecondary, cursor: 'pointer', fontSize: '14px', fontWeight: '500' },
+    tableWrapper: { border: `1px solid ${colors.border}`, borderRadius: '12px', overflow: 'hidden', backgroundColor: colors.bgSecondary },
+    tableScroll: { overflowX: 'auto', maxHeight: '300px' },
+    table: { width: '100%', borderCollapse: 'collapse', fontSize: '13px' },
+    theadTr: { backgroundColor: colors.bgTertiary, position: 'sticky', top: 0, zIndex: 10 },
+    th: { padding: '12px', color: colors.textSecondary, fontWeight: 600, textTransform: 'uppercase', fontSize: '11px', textAlign: 'left', position: 'relative' },
+    exemptBadge: { marginLeft: '8px', padding: '2px 6px', background: '#fbbf24', color: '#78350f', fontSize: '9px', fontWeight: 'bold', borderRadius: '4px' },
+    tbodyTr: { borderTop: `1px solid ${colors.border}` },
+    td: { padding: '12px', fontFamily: 'monospace', color: colors.cellText, fontSize: '12px' },
+    modalOverlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
+    modalContent: { backgroundColor: colors.bgSecondary, borderRadius: '12px', width: '90%', maxWidth: '500px', maxHeight: '80vh', display: 'flex', flexDirection: 'column', border: `1px solid ${colors.border}` },
+    modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px', borderBottom: `1px solid ${colors.border}` },
+    modalTitle: { margin: 0, fontSize: '18px', color: colors.text, fontWeight: '600' },
+    closeBtn: { background: 'none', border: 'none', color: colors.textSecondary, cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' },
+    modalBody: { padding: '20px', overflowY: 'auto', flex: 1 },
+    modalHint: { color: colors.textSecondary, fontSize: '14px', marginBottom: '16px' },
+    columnList: { display: 'flex', flexDirection: 'column', gap: '8px' },
+    checkboxLabel: { display: 'flex', alignItems: 'center', padding: '12px', backgroundColor: colors.bgTertiary, borderRadius: '6px', cursor: 'pointer', transition: '0.2s', border: `1px solid transparent` },
+    checkbox: { marginRight: '12px', cursor: 'pointer', width: '18px', height: '18px', accentColor: colors.accent },
+    columnName: { color: colors.text, flex: 1, fontFamily: 'monospace', fontSize: '14px' },
+    checkIcon: { marginLeft: 'auto' },
+    modalFooter: { display: 'flex', gap: '12px', padding: '20px', borderTop: `1px solid ${colors.border}`, justifyContent: 'flex-end' },
+    cancelBtn: { padding: '10px 20px', background: isDark ? '#334155' : '#e2e8f0', border: 'none', borderRadius: '6px', color: colors.text, cursor: 'pointer', fontSize: '14px', fontWeight: '500' },
+    applyBtn: { padding: '10px 20px', background: colors.accent, border: 'none', borderRadius: '6px', color: isDark ? '#0f172a' : '#ffffff', cursor: 'pointer', fontSize: '14px', fontWeight: '600' }
+  };
+};
+
+export default function App() {
+  const [isDark, setIsDark] = useState(true);
+
+  const toggleTheme = () => setIsDark(prev => !prev);
+
+  return (
+    <ThemeContext.Provider value={{ isDark, toggleTheme }}>
+      <DatabaseDecoder />
+    </ThemeContext.Provider>
+  );
+}

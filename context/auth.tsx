@@ -17,7 +17,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [userRole, setUserRole] = useState<UserRole>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Simulate checking for a saved session (e.g., from AsyncStorage)
   useEffect(() => {
     setTimeout(() => {
       setIsLoading(false);
@@ -48,4 +47,8 @@ export function useAuth() {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+}
+
+export default function AuthContextPlaceholder() {
+  return null; 
 }
