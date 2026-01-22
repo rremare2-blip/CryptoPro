@@ -1,54 +1,82 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
 
-type UserRole = 'admin' | 'user' | null;
+// Extend the session type to include our custom role
+export type AuthContextType = {
+  session: (Session & { user: { role?: string } }) | null;
+  loading: boolean;
+};
 
-interface AuthContextType {
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  userRole: UserRole;
-  login: (role: UserRole) => void;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const AuthContext = createContext<AuthContextType>({
+  session: null,
+  loading: true,
+});
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [userRole, setUserRole] = useState<UserRole>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [session, setSession] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Helper to fetch user role from 'profiles' table
+  const fetchUserRole = async (currentSession: Session | null) => {
+    if (!currentSession?.user) {
+      setSession(null);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', currentSession.user.id)
+        .single();
+
+      if (error) throw error;
+
+      // Attach the role to the session object
+      setSession({
+        ...currentSession,
+        user: { ...currentSession.user, role: profile?.role },
+      });
+    } catch (err) {
+      console.error("Error fetching role:", err);
+      setSession(currentSession); // Fallback to basic session
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 1000);
+    // 1. Initial Load: Check for existing session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      fetchUserRole(session);
+    });
+
+    // 2. Listen for Auth Changes
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      async (_event, currentSession) => {
+        if (currentSession) {
+          await fetchUserRole(currentSession);
+        } else {
+          setSession(null);
+          setLoading(false);
+        }
+      }
+    );
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
-  const login = (role: UserRole) => {
-    setIsAuthenticated(true);
-    setUserRole(role);
-  };
-
-  const logout = () => {
-    setIsAuthenticated(false);
-    setUserRole(null);
-  };
-
   return (
-    <AuthContext.Provider value={{ isAuthenticated, isLoading, userRole, login, logout }}>
+    <AuthContext.Provider value={{ session, loading }}>
       {children}
     </AuthContext.Provider>
   );
 }
 
-// Hook to use the auth state
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-}
-
-export default function AuthContextPlaceholder() {
-  return null; 
+  return useContext(AuthContext);
 }

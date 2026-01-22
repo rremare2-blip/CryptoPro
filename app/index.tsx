@@ -23,7 +23,7 @@ const handleLogin = async () => {
   const rawPassword = password;
 
   try {
-    // 1. Authenticate credentials
+    
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email: sanitizedEmail,
       password: rawPassword,
@@ -32,28 +32,25 @@ const handleLogin = async () => {
     if (authError) throw authError;
     if (!authData?.user) throw new Error('No user found');
 
-    // 2. Fetch profile details (Role and Status)
     const { data: profileData, error: profileError } = await supabase
       .from('profiles')
       .select('role, status')
       .eq('id', authData.user.id)
       .single();
 
-    // 3. Handle missing profiles immediately
     if (profileError || !profileData) {
       console.error('[Profile Error]', profileError);
       await supabase.auth.signOut(); // Clear mobile session
       throw new Error('Verification failed. No profile found.');
     }
 
-    // 4. THE BOUNCER: Block inactive users
-    // We use .toLowerCase() and .trim() to prevent bypasses via accidental spaces or caps
+    // THE BOUNCER: Block inactive users
     const status = profileData.status?.toLowerCase().trim();
 
     if (status !== 'active') {
       console.warn('[Auth Blocked] Inactive user attempted login:', authData.user.email);
       
-      // CRITICAL: Clear the session from mobile storage before showing the alert
+      // Clear the session 
       await supabase.auth.signOut();
       
       const msg = "Your account has been deactivated by an admin. Please contact support.";
@@ -61,17 +58,20 @@ const handleLogin = async () => {
       if (Platform.OS === 'web') {
         alert(msg);
       } else {
-        // Ensure Alert is imported from 'react-native'
         Alert.alert("Access Denied", msg, [{ text: "OK" }]);
       }
-      return; // Stop execution - do not allow navigation
+      return; // Stop execution
     }
 
-    // 5. Success - Navigate based on role
-    const targetRoute = profileData.role === 'admin' ? '/admin' : '/user';
-    console.log(`[Auth Success] Role: ${profileData.role}, Route: ${targetRoute}`);
-    
-    router.replace(targetRoute);
+    const targetRoute =
+  profileData.role === 'admin'
+    ? '/(admin)'
+    : '/(user)';
+
+console.log(`[Auth Success] Role: ${profileData.role}, Route: ${targetRoute}`);
+
+router.replace(targetRoute);
+
 
   } catch (err: any) {
     console.error('[Login Catch Error]', err.message);
@@ -82,38 +82,49 @@ const handleLogin = async () => {
 };
  
   // RENDER WEB VIEW
-  if (isWeb) {
-    const { ShieldCheck, Login } = Icons;
-    return (
-      <div style={webStyles.page}>
-        <div style={webStyles.card}>
-           <div style={webStyles.header}>
-             <ShieldCheck color="#14b8a6" size={48} />
-             <h2 style={webStyles.title}>System Login</h2>
-           </div>
+if (isWeb) {
+  const { ShieldCheck } = Icons;
+  return (
+    <div style={webStyles.page}>
+      <form 
+        style={webStyles.card} 
+        onSubmit={(e) => {
+          e.preventDefault(); // Prevents page reload
+          handleLogin();
+        }}
+      >
+        <div style={webStyles.header}>
+          <ShieldCheck color="#14b8a6" size={48} />
+          <h2 style={webStyles.title}>System Login</h2>
+        </div>
+        
         <input 
-        style={webStyles.input} 
-        placeholder="Email" 
-        value={email}
-        onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))} 
+          style={webStyles.input} 
+          placeholder="Email" 
+          value={email}
+          onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))} 
         />
 
-           <input 
-             style={webStyles.input} 
-             type="password" 
-             placeholder="Password" 
-             
-             onChange={(e) => setPassword(e.target.value)} 
-           />
-           {error ? <p style={webStyles.error}>{error}</p> : null}
-           <button style={webStyles.button} onClick={handleLogin} disabled={loading}>
-             {loading ? 'Processing...' : 'Login'}
-           </button>
-        </div>
-      </div>
-    );
-  }
+        <TextInput 
+        style={nativeStyles.input} 
+        placeholder="Password" 
+        placeholderTextColor="#64748b"
+        secureTextEntry 
+        value={password}
+        onChangeText={setPassword}
+        returnKeyType="go" 
+        onSubmitEditing={handleLogin} />
 
+        {error ? <p style={webStyles.error}>{error}</p> : null}
+        
+        {/* Button must be type="submit" */}
+        <button type="submit" style={webStyles.button} disabled={loading}>
+          {loading ? 'Processing...' : 'Login'}
+        </button>
+      </form>
+    </div>
+  );
+}
   // --- RENDER NATIVE VIEW ---
   const { ShieldCheck, LogIn } = Icons;
   return (

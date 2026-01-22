@@ -233,6 +233,14 @@ function DatabaseDecoder() {
     setTempExemptColumns(exemptColumns);
     setShowExemptModal(true);
   };
+
+  const selectAllColumns = () => {
+    setTempExemptColumns(columns);
+  };
+
+  const deselectAllColumns = () => {
+    setTempExemptColumns([]);
+  };
   
   const logDBActivity = async (action: string, details: string) => {
     if (!supabase) return;
@@ -331,7 +339,17 @@ function DatabaseDecoder() {
                 <TouchableOpacity onPress={() => setShowExemptModal(false)}><X color={isDark ? "#94a3b8" : "#64748b"} size={24} /></TouchableOpacity>
               </View>
               
-              <Text style={styles.modalHint}>Select columns to skip decryption</Text>
+              <View style={styles.modalSubHeader}>
+                <Text style={styles.modalHint}>Select columns to skip decryption</Text>
+                <View style={styles.selectAllRow}>
+                  <TouchableOpacity onPress={selectAllColumns} style={styles.selectAllBtn}>
+                    <Text style={styles.selectAllText}>Select All</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={deselectAllColumns} style={styles.selectAllBtn}>
+                    <Text style={styles.selectAllText}>Deselect All</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
               
               <RNScrollView style={styles.columnScrollView}>
                 {columns.map(col => (
@@ -367,10 +385,8 @@ function DatabaseDecoder() {
         <FlatList
           data={tableData}
           keyExtractor={(_, i) => i.toString()}
-          // This keeps the header visible while scrolling down
           stickyHeaderIndices={[0]} 
           
-          // Move header logic here
           ListHeaderComponent={() => (
             <View style={styles.tableHeader}>
               {columns.map(col => (
@@ -398,7 +414,6 @@ function DatabaseDecoder() {
             </View>
           )}
 
-          // Performance Optimization
           initialNumToRender={15}
           maxToRenderPerBatch={10}
           windowSize={5}
@@ -519,7 +534,13 @@ function DatabaseDecoder() {
                   </button>
                 </div>
                 <div style={webStyles.modalBody}>
-                  <p style={webStyles.modalHint}>Selected columns will be displayed as-is without decryption.</p>
+                  <div style={webStyles.modalTopRow}>
+                    <p style={webStyles.modalHint}>Selected columns will be displayed as-is without decryption.</p>
+                    <div style={webStyles.selectAllButtons}>
+                      <button onClick={selectAllColumns} style={webStyles.selectAllBtn}>Select All</button>
+                      <button onClick={deselectAllColumns} style={webStyles.selectAllBtn}>Deselect All</button>
+                    </div>
+                  </div>
                   <div style={webStyles.columnList}>
                     {columns.map(col => (
                       <label key={col} style={webStyles.checkboxLabel}>
@@ -592,7 +613,11 @@ const getStyles = (isDark: boolean) => {
     modalContentLarge: { backgroundColor: colors.modalBg, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 20, maxHeight: '80%' } as ViewStyle,
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', padding: 20, borderBottomWidth: 1, borderBottomColor: colors.border } as ViewStyle,
     modalTitle: { color: colors.text, fontSize: 18, fontWeight: 'bold' } as TextStyle,
-    modalHint: { color: colors.textSecondary, fontSize: 14, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 } as TextStyle,
+    modalSubHeader: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 } as ViewStyle,
+    modalHint: { color: colors.textSecondary, fontSize: 14, marginBottom: 12 } as TextStyle,
+    selectAllRow: { flexDirection: 'row', gap: 8 } as ViewStyle,
+    selectAllBtn: { paddingVertical: 8, paddingHorizontal: 14, backgroundColor: isDark ? '#334155' : '#e2e8f0', borderRadius: 6, borderWidth: 1, borderColor: colors.border } as ViewStyle,
+    selectAllText: { color: colors.accent, fontSize: 13, fontWeight: '600' } as TextStyle,
     columnScrollView: { maxHeight: 300, paddingHorizontal: 20 } as ViewStyle,
     checkboxRow: { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: isDark ? '#0f172a' : '#f1f5f9', borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: 'transparent' } as ViewStyle,
     checkboxRowSelected: { borderColor: colors.accent, backgroundColor: isDark ? 'rgba(20, 184, 166, 0.1)' : 'rgba(13, 148, 136, 0.1)' } as ViewStyle,
@@ -675,7 +700,10 @@ const getWebStyles = (isDark: boolean): Record<string, React.CSSProperties> => {
     modalTitle: { margin: 0, fontSize: '18px', color: colors.text, fontWeight: '600' },
     closeBtn: { background: 'none', border: 'none', color: colors.textSecondary, cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' },
     modalBody: { padding: '20px', overflowY: 'auto', flex: 1 },
-    modalHint: { color: colors.textSecondary, fontSize: '14px', marginBottom: '16px' },
+    modalTopRow: { marginBottom: '16px' },
+    modalHint: { color: colors.textSecondary, fontSize: '14px', marginBottom: '12px' },
+    selectAllButtons: { display: 'flex', gap: '8px' },
+    selectAllBtn: { padding: '8px 14px', background: isDark ? '#334155' : '#e2e8f0', border: `1px solid ${colors.border}`, borderRadius: '6px', color: colors.accent, cursor: 'pointer', fontSize: '13px', fontWeight: '600' },
     columnList: { display: 'flex', flexDirection: 'column', gap: '8px' },
     checkboxLabel: { display: 'flex', alignItems: 'center', padding: '12px', backgroundColor: colors.bgTertiary, borderRadius: '6px', cursor: 'pointer', transition: '0.2s', border: `1px solid transparent` },
     checkbox: { marginRight: '12px', cursor: 'pointer', width: '18px', height: '18px', accentColor: colors.accent },

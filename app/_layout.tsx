@@ -4,7 +4,6 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { AuthProvider } from '../context/auth';
 
-// 1. Import YOUR custom ThemeProvider
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { ThemeProvider as CustomThemeProvider } from '../context/ThemeContext';
 
@@ -13,14 +12,13 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      {/* 2. Wrap everything in YOUR CustomThemeProvider first */}
       <CustomThemeProvider>
         <NavigationProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Stack>
-            <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Screen name="user/index" options={{ headerShown: false }} />
-            <Stack.Screen name="admin/index" options={{ headerShown: false }} />
-            <Stack.Screen name="logout" options={{ headerShown: false }} />
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(user)" />
+            <Stack.Screen name="(admin)" />
+            <Stack.Screen name="logout" />
           </Stack>
           <StatusBar style="auto" />
         </NavigationProvider>
