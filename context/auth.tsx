@@ -1,82 +1,83 @@
-import type { Session } from '@supabase/supabase-js';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { Session, User } from '@supabase/supabase-js';
+import { useRouter, useSegments } from 'expo-router';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-// Extend the session type to include our custom role
-export type AuthContextType = {
-  session: (Session & { user: { role?: string } }) | null;
-  loading: boolean;
+type AuthContextType = {
+  session: Session | null;
+  user: User | null;
+  role: 'admin' | 'user' | null;
+  initialized: boolean;
 };
 
 const AuthContext = createContext<AuthContextType>({
   session: null,
-  loading: true,
+  user: null,
+  role: null,
+  initialized: false,
 });
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+export const useAuth = () => useContext(AuthContext);
 
-  // Helper to fetch user role from 'profiles' table
-  const fetchUserRole = async (currentSession: Session | null) => {
-    if (!currentSession?.user) {
-      setSession(null);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', currentSession.user.id)
-        .single();
-
-      if (error) throw error;
-
-      // Attach the role to the session object
-      setSession({
-        ...currentSession,
-        user: { ...currentSession.user, role: profile?.role },
-      });
-    } catch (err) {
-      console.error("Error fetching role:", err);
-      setSession(currentSession); // Fallback to basic session
-    } finally {
-      setLoading(false);
-    }
-  };
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [role, setRole] = useState<'admin' | 'user' | null>(null);
+  const [initialized, setInitialized] = useState(false);
+  
+  const segments = useSegments();
+  const router = useRouter();
 
   useEffect(() => {
-    // 1. Initial Load: Check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      fetchUserRole(session);
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
+      setSession(currentSession);
+      setUser(currentSession?.user ?? null);
+
+      if (currentSession?.user) {
+        const { data } = await supabase
+          .from('profiles')
+          .select('role, status')
+          .eq('id', currentSession.user.id)
+          .single();
+
+        if (data?.status !== 'active') {
+          await supabase.auth.signOut();
+          setRole(null);
+        } else {
+          setRole(data?.role || 'user');
+        }
+      } else {
+        setRole(null);
+      }
+      setInitialized(true);
     });
 
-    // 2. Listen for Auth Changes
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      async (_event, currentSession) => {
-        if (currentSession) {
-          await fetchUserRole(currentSession);
-        } else {
-          setSession(null);
-          setLoading(false);
-        }
-      }
-    );
-
-    return () => {
-      listener.subscription.unsubscribe();
-    };
+    return () => authListener.subscription.unsubscribe();
   }, []);
 
+  // Prevents infinite reirect loop
+  useEffect(() => {
+    if (!initialized) return;
+
+    const inAuthGroup = segments[0] === '(admin)' || segments[0] === '(user)';
+
+    if (!session && inAuthGroup) {
+      // User is in a protected route but not logged in
+      router.replace('/');
+    } else if (session && role) {
+      // User is logged in, ensure they are in the right section
+      const targetGroup = role === 'admin' ? '(admin)' : '(user)';
+      
+      // Only redirect if they are at the login screen or in the wrong group
+      if (segments[0] !== targetGroup) {
+        router.replace(`/${targetGroup}`);
+      }
+    }
+  }, [session, role, initialized, segments]);
+
   return (
-    <AuthContext.Provider value={{ session, loading }}>
+    <AuthContext.Provider value={{ session, user, role, initialized }}>
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  return useContext(AuthContext);
-}
+};

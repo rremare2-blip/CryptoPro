@@ -1,132 +1,110 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Text as RNText, View as RNView, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Text as RNText,
+  View as RNView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity
+} from 'react-native';
 import { supabase } from '../lib/supabase';
 
 const isWeb = Platform.OS === 'web';
-const isNative = !isWeb;
-
 const Icons = isWeb ? require('lucide-react') : require('lucide-react-native');
 
 export default function HybridLogin() {
-  const [view, setView] = useState<'landing' | 'login'>('landing');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-const handleLogin = async () => {
-  setLoading(true);
-  setError('');
+  const handleLogin = async () => {
+    setLoading(true);
+    setError('');
 
-  const sanitizedEmail = email.trim();
-  const rawPassword = password;
+    try {
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: password,
+      });
 
-  try {
-    
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email: sanitizedEmail,
-      password: rawPassword,
-    });
+      if (authError) throw authError;
+      if (!authData?.user) throw new Error('No user found');
 
-    if (authError) throw authError;
-    if (!authData?.user) throw new Error('No user found');
+      // Profile Check (The Bouncer)
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('role, status')
+        .eq('id', authData.user.id)
+        .single();
 
-    const { data: profileData, error: profileError } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', authData.user.id)
-      .single();
-
-    if (profileError || !profileData) {
-      console.error('[Profile Error]', profileError);
-      await supabase.auth.signOut(); // Clear mobile session
-      throw new Error('Verification failed. No profile found.');
-    }
-
-    // THE BOUNCER: Block inactive users
-    const status = profileData.status?.toLowerCase().trim();
-
-    if (status !== 'active') {
-      console.warn('[Auth Blocked] Inactive user attempted login:', authData.user.email);
-      
-      // Clear the session 
-      await supabase.auth.signOut();
-      
-      const msg = "Your account has been deactivated by an admin. Please contact support.";
-      
-      if (Platform.OS === 'web') {
-        alert(msg);
-      } else {
-        Alert.alert("Access Denied", msg, [{ text: "OK" }]);
+      if (profileError || !profileData) {
+        await supabase.auth.signOut();
+        throw new Error('Verification failed. No profile found.');
       }
-      return; // Stop execution
+
+      if (profileData.status?.toLowerCase() !== 'active') {
+        await supabase.auth.signOut();
+        const msg = "Your account is inactive. Please contact support.";
+        isWeb ? alert(msg) : Alert.alert("Access Denied", msg);
+        return;
+      }
+
+      const targetRoute = profileData.role === 'admin' ? '/(admin)' : '/(user)';
+      router.replace(targetRoute);
+
+    } catch (err: any) {
+      setError(err.message || 'Login failed');
+    } finally {
+      setLoading(false);
     }
+  };
 
-    const targetRoute =
-  profileData.role === 'admin'
-    ? '/(admin)'
-    : '/(user)';
-
-console.log(`[Auth Success] Role: ${profileData.role}, Route: ${targetRoute}`);
-
-router.replace(targetRoute);
-
-
-  } catch (err: any) {
-    console.error('[Login Catch Error]', err.message);
-    setError(err.message || 'Login failed');
-  } finally {
-    setLoading(false);
-  }
-};
- 
-  // RENDER WEB VIEW
-if (isWeb) {
   const { ShieldCheck } = Icons;
-  return (
-    <div style={webStyles.page}>
-      <form 
-        style={webStyles.card} 
-        onSubmit={(e) => {
-          e.preventDefault(); // Prevents page reload
-          handleLogin();
-        }}
-      >
-        <div style={webStyles.header}>
-          <ShieldCheck color="#14b8a6" size={48} />
-          <h2 style={webStyles.title}>System Login</h2>
-        </div>
-        
-        <input 
-          style={webStyles.input} 
-          placeholder="Email" 
-          value={email}
-          onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))} 
-        />
 
-        <TextInput 
-        style={nativeStyles.input} 
-        placeholder="Password" 
-        placeholderTextColor="#64748b"
-        secureTextEntry 
-        value={password}
-        onChangeText={setPassword}
-        returnKeyType="go" 
-        onSubmitEditing={handleLogin} />
+  // --- WEB RENDER ---
+  if (isWeb) {
+    return (
+      <div style={webStyles.page}>
+        <form style={webStyles.card} onSubmit={(e) => { e.preventDefault(); handleLogin(); }}>
+          <div style={webStyles.header}>
+            <ShieldCheck color="#14b8a6" size={48} style={{ margin: '0 auto' }} />
+            <h2 style={webStyles.title}>System Login</h2>
+          </div>
+          
+          <input 
+            type="email"
+            style={webStyles.input} 
+            placeholder="Email" 
+            value={email}
+            onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))} 
+            required
+          />
 
-        {error ? <p style={webStyles.error}>{error}</p> : null}
-        
-        {/* Button must be type="submit" */}
-        <button type="submit" style={webStyles.button} disabled={loading}>
-          {loading ? 'Processing...' : 'Login'}
-        </button>
-      </form>
-    </div>
-  );
-}
-  // --- RENDER NATIVE VIEW ---
-  const { ShieldCheck, LogIn } = Icons;
+          <input 
+            type="password"
+            style={webStyles.input} 
+            placeholder="Password" 
+            value={password}
+            onChange={(e) => setPassword(e.target.value)} 
+            required
+          />
+
+          {error ? <p style={webStyles.error}>{error}</p> : null}
+          
+          <button type="submit" style={webStyles.button} disabled={loading}>
+            {loading ? 'Processing...' : 'Login'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // --- NATIVE RENDER ---
   return (
     <RNView style={nativeStyles.page}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={nativeStyles.container}>
@@ -135,13 +113,14 @@ if (isWeb) {
           <RNText style={nativeStyles.title}>System Login</RNText>
           
           <TextInput 
-           style={nativeStyles.input} 
-           placeholder="Email" 
-           placeholderTextColor="#64748b"
-           value={email}
-           onChangeText={(text) => setEmail(text.replace(/\s/g, ''))}
-           autoCapitalize="none"
-           keyboardType="email-address"
+            style={nativeStyles.input} 
+            placeholder="Email" 
+            placeholderTextColor="#64748b"
+            value={email}
+            onChangeText={(text) => setEmail(text.replace(/\s/g, ''))}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
           />
 
           <TextInput 
@@ -151,6 +130,7 @@ if (isWeb) {
             secureTextEntry 
             value={password}
             onChangeText={setPassword}
+            textContentType="password"
           />
 
           {error ? <RNText style={nativeStyles.error}>{error}</RNText> : null}

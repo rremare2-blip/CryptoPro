@@ -444,9 +444,9 @@ function DatabaseDecoder() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
               <Pressable 
                 onPress={toggleTheme}
-                style={({ hovered }) => ({
+                style={({ pressed }: any) => ({
                   cursor: 'pointer',
-                  opacity: hovered ? 0.7 : 1,
+                  opacity: pressed ? 0.7 : 1, 
                   transition: 'opacity 0.2s'
                 })}
               >
@@ -454,11 +454,10 @@ function DatabaseDecoder() {
               </Pressable>
               <Pressable 
                 onPress={() => router.push('/logout')} 
-                style={({ hovered }) => ({
+                style={({ pressed }: any) => ({
                   cursor: 'pointer',
-                  opacity: hovered ? 0.7 : 1,
-                  transition: 'opacity 0.2s'
-                })}
+                  opacity: pressed ? 0.7 : 1, 
+                  transition: 'opacity 0.2s'})}
               >
                 <ArrowBigRightDashIcon color="#b81f14" size={30} />
               </Pressable>

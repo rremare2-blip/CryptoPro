@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react'; // FIXED: Added useRef here
+import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
 export default function Logout() {
   const router = useRouter();
-  const logoutStarted = useRef(false); // FIXED: useRef is now available
+  const logoutStarted = useRef(false);
 
   useEffect(() => {
     const performLogout = async () => {
@@ -13,18 +13,21 @@ export default function Logout() {
       logoutStarted.current = true;
 
       try {
-        const { error } = await supabase.auth.signOut();
-        if (error) throw error;
-      } catch (error: unknown) {
-        if (error instanceof Error) {
-          console.error('Logout Error:', error.message);
-        }
-      } finally {
+        await supabase.auth.signOut();
+        
+        // Web: Hard refresh to clear all context state
         if (Platform.OS === 'web') {
           window.location.href = '/';
-        } else {
-          router.replace('/');
+        } 
+        // Native: AuthProvider useEffect will catch the SIGNED_OUT event 
+        // and handle the redirect automatically. 
+        // But a fallback here doesn't hurt:
+        else {
+           router.replace('/');
         }
+      } catch (error) {
+        console.error('Logout Error:', error);
+        router.replace('/'); // Exit even if there's an error
       }
     };
 
@@ -39,8 +42,6 @@ export default function Logout() {
   );
 }
 
-// FIXED: Ensure styles is defined at the bottom, 
-// outside the function, to avoid "used before declaration" errors.
 const styles = StyleSheet.create({
   container: {
     flex: 1,
