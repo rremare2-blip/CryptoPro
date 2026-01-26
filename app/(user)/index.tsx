@@ -33,7 +33,6 @@ if (isNative) {
   LucideWeb = require('lucide-react');
 }
 
-// Theme Context
 const ThemeContext = createContext<{
   isDark: boolean;
   toggleTheme: () => void;

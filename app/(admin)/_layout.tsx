@@ -1,28 +1,19 @@
 import { useAuth } from '@/context/auth';
-import { Redirect, Stack } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 
 export default function AdminLayout() {
   const { session, role, initialized } = useAuth();
+  const router = useRouter();
 
-  // Wait for Supabase to finish checking the session
-  if (!initialized) {
-    return (
-      <View style={{ 
-        flex: 1, 
-        justifyContent: 'center', 
-        alignItems: 'center', 
-        backgroundColor: '#0f172a' 
-      }}>
-        <ActivityIndicator size="large" color="#FF3B30" /> 
-      </View>
-    );
-  }
+  useEffect(() => {
+    if (!initialized) return;
 
-  if (!session || role !== 'admin') {
-    console.warn("[Security] Unauthorized attempt to access AdminLayout");
-    return <Redirect href="/" />;
-  }
+    // Not logged in or not admin → bounce out
+    if (!session || role !== 'admin') {
+      router.replace('/login');
+    }
+  }, [initialized, session, role]);
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }

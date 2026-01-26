@@ -24,13 +24,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<'admin' | 'user' | null>(null);
   const [initialized, setInitialized] = useState(false);
-  
+
   const segments = useSegments();
   const router = useRouter();
 
+  // 1️⃣ Fetch initial session immediately
   useEffect(() => {
-    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
-      setSession(currentSession);
+    const initAuth = async () => {
+      const { data: { session: currentSession } } = await supabase.auth.getSession();
+      setSession(currentSession ?? null);
       setUser(currentSession?.user ?? null);
 
       if (currentSession?.user) {
@@ -49,26 +51,48 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       } else {
         setRole(null);
       }
+
       setInitialized(true);
+    };
+
+    initAuth();
+
+    // 2️⃣ Listen for changes after initial fetch
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, currentSession) => {
+      setSession(currentSession ?? null);
+      setUser(currentSession?.user ?? null);
+
+      if (currentSession?.user) {
+        const { data } = await supabase
+          .from('profiles')
+          .select('role, status')
+          .eq('id', currentSession.user.id)
+          .single();
+
+        if (data?.status !== 'active') {
+          await supabase.auth.signOut();
+          setRole(null);
+        } else {
+          setRole(data?.role || 'user');
+        }
+      } else {
+        setRole(null);
+      }
     });
 
-    return () => authListener.subscription.unsubscribe();
+    return () => listener.subscription.unsubscribe();
   }, []);
 
-  // Prevents infinite reirect loop
+  // 3️⃣ Layout redirect logic
   useEffect(() => {
     if (!initialized) return;
 
     const inAuthGroup = segments[0] === '(admin)' || segments[0] === '(user)';
 
     if (!session && inAuthGroup) {
-      // User is in a protected route but not logged in
-      router.replace('/');
+      router.replace('/'); // redirect to public
     } else if (session && role) {
-      // User is logged in, ensure they are in the right section
       const targetGroup = role === 'admin' ? '(admin)' : '(user)';
-      
-      // Only redirect if they are at the login screen or in the wrong group
       if (segments[0] !== targetGroup) {
         router.replace(`/${targetGroup}`);
       }

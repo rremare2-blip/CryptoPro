@@ -14,25 +14,27 @@ export default function Logout() {
 
       try {
         await supabase.auth.signOut();
-        
-        // Web: Hard refresh to clear all context state
+
         if (Platform.OS === 'web') {
+          // Full reload avoids router race condition
           window.location.href = '/';
-        } 
-        // Native: AuthProvider useEffect will catch the SIGNED_OUT event 
-        // and handle the redirect automatically. 
-        // But a fallback here doesn't hurt:
-        else {
-           router.replace('/');
+        } else {
+          // Wait until Root Layout is mounted
+          requestAnimationFrame(() => {
+            router.replace('/');
+          });
         }
       } catch (error) {
         console.error('Logout Error:', error);
-        router.replace('/'); // Exit even if there's an error
+
+        requestAnimationFrame(() => {
+          router.replace('/');
+        });
       }
     };
 
     performLogout();
-  }, [router]);
+  }, []);
 
   return (
     <View style={styles.container}>
