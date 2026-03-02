@@ -12,11 +12,11 @@ export default function Index() {
 
     hasNavigated.current = true;
 
-    requestAnimationFrame(() => {
+   requestAnimationFrame(() => {
       if (!session) {
         router.replace('/login');
         return;
-      }
+      } 
 
       const role = session.user?.role;
 
@@ -30,3 +30,4 @@ export default function Index() {
 
   return null;
 }
+

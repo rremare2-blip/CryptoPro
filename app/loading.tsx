@@ -13,7 +13,6 @@ export default function Index() {
     }
 
     if (!session) {
-      // stay on index → login screen
       return;
     }
 
